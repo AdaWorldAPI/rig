@@ -92,7 +92,8 @@ where
 
     /// Apply the search_params to the vector query.
     /// This is a helper function used by the methods `top_n` and `top_n_ids` of the `VectorStoreIndex` trait.
-    fn build_query(&self, mut query: VectorQuery) -> VectorQuery {
+    /// Fails if lancedb rejects a parameter (e.g. `nprobes == 0`).
+    fn build_query(&self, mut query: VectorQuery) -> Result<VectorQuery, VectorStoreError> {
         let SearchParams {
             distance_type,
             search_type,
@@ -112,7 +113,7 @@ where
 
         if let Some(SearchType::Approximate) = search_type {
             if let Some(nprobes) = nprobes {
-                query = query.nprobes(nprobes);
+                query = query.nprobes(nprobes).map_err(lancedb_to_rig_error)?;
             }
             if let Some(refine_factor) = refine_factor {
                 query = query.refine_factor(refine_factor);
@@ -127,7 +128,7 @@ where
             query = query.column(column.as_str())
         }
 
-        query
+        Ok(query)
     }
 }
 
@@ -424,7 +425,7 @@ where
             query = query.only_if(filter.clone().into_inner()?)
         }
 
-        self.build_query(query)
+        self.build_query(query)?
             .execute_query()
             .await?
             .into_iter()
@@ -482,7 +483,7 @@ where
             query = query.only_if(filter.clone().into_inner()?)
         }
 
-        self.build_query(query)
+        self.build_query(query)?
             .execute_query()
             .await?
             .into_iter()
